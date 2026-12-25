@@ -1,0 +1,83 @@
+erDiagram
+    users {
+        UUID id PK
+        string username
+        string email UK
+        string password_hash
+        string avatar_url "nullable"
+        datetime created_at
+        datetime updated_at
+    }
+
+    projects {
+        UUID id PK
+        string name
+        string description "nullable"
+        UUID owner_id FK
+        datetime created_at
+        datetime updated_at
+    }
+
+    project_members {
+        UUID id PK
+        UUID project_id FK
+        UUID user_id FK
+        string role "owner|admin|member"
+        datetime joined_at
+    }
+
+    tasks {
+        UUID id PK
+        UUID project_id FK
+        string title
+        string description "nullable"
+        UUID creator_id FK
+        UUID assignee_id FK "nullable"
+        string status "todo|in_progress|review|done"
+        string priority "low|medium|high|critical"
+        date due_date "nullable"
+        datetime created_at
+        datetime updated_at
+    }
+
+    comments {
+        UUID id PK
+        UUID task_id FK
+        UUID user_id FK
+        text content
+        datetime created_at
+        datetime updated_at
+    }
+
+    task_history {
+        UUID id PK
+        UUID task_id FK
+        UUID user_id FK
+        string field_name
+        text old_value "nullable"
+        text new_value "nullable"
+        datetime created_at
+    }
+
+    refresh_tokens {
+        UUID id PK
+        UUID user_id FK
+        string token_hash UK
+        datetime expires_at
+        datetime revoked_at "nullable"
+        datetime created_at
+    }
+
+    users ||--o{ projects : "owns"
+    users ||--o{ project_members : "has membership"
+    users ||--o{ tasks : "creates"
+    users ||--o{ tasks : "assigned to"
+    users ||--o{ comments : "writes"
+    users ||--o{ task_history : "performs"
+    users ||--o{ refresh_tokens : "holds"
+
+    projects ||--o{ project_members : "has"
+    projects ||--o{ tasks : "contains"
+
+    tasks ||--o{ comments : "has"
+    tasks ||--o{ task_history : "records"

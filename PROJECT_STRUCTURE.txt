@@ -1,0 +1,160 @@
+TeamFlow Backend - Complete Project Structure
+==============================================
+
+Root Files:
+-----------
+├── README.md                    # Complete project documentation
+├── SUMMARY.md                   # Implementation summary
+├── PROJECT_STRUCTURE.txt        # This file
+├── requirements.txt             # Python dependencies
+├── Dockerfile                   # Docker container configuration
+├── docker-compose.yml           # Docker Compose setup
+├── alembic.ini                  # Alembic configuration
+├── .env                         # Environment variables (local)
+├── .env.example                 # Environment template
+├── .gitignore                   # Git ignore rules
+└── run.sh                       # Quick start script
+
+Application Code (app/):
+-----------------------
+├── app/
+│   ├── __init__.py
+│   ├── main.py                  # FastAPI application entry point
+│   │
+│   ├── core/                    # Core utilities and configuration
+│   │   ├── __init__.py
+│   │   ├── config.py            # Settings and configuration
+│   │   ├── security.py          # Password hashing, JWT tokens
+│   │   ├── exceptions.py        # Custom exceptions
+│   │   └── dependencies.py      # FastAPI dependencies
+│   │
+│   ├── database/                # Database configuration
+│   │   ├── __init__.py
+│   │   └── session.py           # Database connection and session
+│   │
+│   ├── models/                  # SQLAlchemy database models
+│   │   ├── __init__.py
+│   │   ├── user.py              # User model
+│   │   ├── project.py           # Project model
+│   │   ├── project_member.py    # Project membership model
+│   │   ├── task.py              # Task model
+│   │   ├── comment.py           # Comment model
+│   │   ├── task_history.py      # Task history model
+│   │   └── refresh_token.py     # Refresh token model
+│   │
+│   ├── schemas/                 # Pydantic request/response schemas
+│   │   ├── __init__.py
+│   │   ├── user.py              # User schemas
+│   │   ├── project.py           # Project schemas
+│   │   ├── task.py              # Task schemas
+│   │   └── comment.py           # Comment schemas
+│   │
+│   ├── repositories/            # Data access layer
+│   │   ├── __init__.py
+│   │   ├── user_repository.py
+│   │   ├── project_repository.py
+│   │   ├── project_member_repository.py
+│   │   ├── task_repository.py
+│   │   ├── task_history_repository.py
+│   │   ├── comment_repository.py
+│   │   └── refresh_token_repository.py
+│   │
+│   ├── services/                # Business logic layer
+│   │   ├── __init__.py
+│   │   ├── auth_service.py      # Authentication logic
+│   │   ├── user_service.py      # User management
+│   │   ├── project_service.py   # Project management
+│   │   ├── task_service.py      # Task management
+│   │   ├── comment_service.py   # Comment management
+│   │   └── permission_service.py # Authorization and permissions
+│   │
+│   └── routers/                 # API endpoints
+│       ├── __init__.py
+│       ├── auth.py              # Authentication endpoints
+│       ├── users.py             # User endpoints
+│       ├── projects.py          # Project endpoints
+│       ├── tasks.py             # Task endpoints
+│       └── comments.py          # Comment endpoints
+
+Database Migrations (alembic/):
+-------------------------------
+├── alembic/
+│   ├── env.py                   # Alembic environment configuration
+│   ├── script.py.mako           # Migration template
+│   ├── README                   # Alembic README
+│   └── versions/
+│       └── 001_initial_migration.py  # Initial database schema
+
+Tests (tests/):
+---------------
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py              # Test configuration and fixtures
+│   ├── test_auth.py             # Authentication tests (7 tests)
+│   ├── test_projects.py         # Project tests (6 tests)
+│   └── test_tasks.py            # Task tests (7 tests)
+
+File Statistics:
+----------------
+- Total Python files: 50
+- Models: 7
+- Schemas: 4
+- Repositories: 7
+- Services: 6
+- Routers: 5
+- Core modules: 4
+- Test files: 4
+- Configuration files: 7
+
+API Endpoints:
+--------------
+Total: 27 endpoints across 5 routers
+
+Authentication (4):
+  - POST /api/auth/register
+  - POST /api/auth/login
+  - POST /api/auth/refresh
+  - POST /api/auth/logout
+
+Users (4):
+  - GET /api/users/me
+  - PATCH /api/users/me
+  - PATCH /api/users/me/password
+  - DELETE /api/users/me
+
+Projects (5):
+  - POST /api/projects
+  - GET /api/projects
+  - GET /api/projects/{project_id}
+  - PATCH /api/projects/{project_id}
+  - DELETE /api/projects/{project_id}
+
+Project Members (4):
+  - POST /api/projects/{project_id}/members
+  - GET /api/projects/{project_id}/members
+  - PATCH /api/projects/{project_id}/members/{user_id}
+  - DELETE /api/projects/{project_id}/members/{user_id}
+
+Tasks (6):
+  - POST /api/projects/{project_id}/tasks
+  - GET /api/projects/{project_id}/tasks
+  - GET /api/tasks/{task_id}
+  - PATCH /api/tasks/{task_id}
+  - DELETE /api/tasks/{task_id}
+  - GET /api/tasks/{task_id}/history
+
+Comments (4):
+  - POST /api/tasks/{task_id}/comments
+  - GET /api/tasks/{task_id}/comments
+  - PATCH /api/comments/{comment_id}
+  - DELETE /api/comments/{comment_id}
+
+Database Tables:
+----------------
+1. users                - User accounts
+2. projects             - Projects
+3. project_members      - Project membership and roles
+4. tasks                - Tasks
+5. comments             - Task comments
+6. task_history         - Task change history
+7. refresh_tokens       - Authentication tokens

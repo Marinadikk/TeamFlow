@@ -1,0 +1,96 @@
+flowchart TD
+    Client(["HTTP Client\n(Postman / Browser / App)"])
+
+    subgraph FastAPI["FastAPI Application"]
+        direction TB
+
+        subgraph Middleware["Middleware & Error Handling"]
+            EH["Exception Handlers\n(AppException, ValidationError,\nSQLAlchemyError, 500)"]
+            OAS["OpenAPI / Swagger\n(/docs, /redoc)"]
+        end
+
+        subgraph Auth["Authentication Layer"]
+            HTTPBearer["HTTPBearer\n(dependency)"]
+            JWT["JWT Decode\n(PyJWT)"]
+            CurrentUser["get_current_user()\n(dependency)"]
+        end
+
+        subgraph Routers["Routers  (/api)"]
+            R_Auth["/auth\nregister · login\nrefresh · logout"]
+            R_Users["/users/me\nGET · PATCH\nPATCH /password · DELETE"]
+            R_Projects["/projects\nCRUD + members"]
+            R_Tasks["/projects/.../tasks\n/tasks/...\nCRUD + history"]
+            R_Comments["/tasks/.../comments\n/comments/...\nCRUD"]
+        end
+
+        subgraph Services["Services (Business Logic)"]
+            S_Auth["AuthService"]
+            S_User["UserService"]
+            S_Project["ProjectService"]
+            S_Task["TaskService"]
+            S_Comment["CommentService"]
+            S_Perm["PermissionService\n(role checks · IDOR guards)"]
+        end
+
+        subgraph Repositories["Repositories (Data Access)"]
+            Repo_User["UserRepository"]
+            Repo_Project["ProjectRepository"]
+            Repo_Member["ProjectMemberRepository"]
+            Repo_Task["TaskRepository"]
+            Repo_History["TaskHistoryRepository"]
+            Repo_Comment["CommentRepository"]
+            Repo_Token["RefreshTokenRepository"]
+        end
+    end
+
+    subgraph DB["PostgreSQL"]
+        T_Users[("users")]
+        T_Projects[("projects")]
+        T_Members[("project_members")]
+        T_Tasks[("tasks")]
+        T_History[("task_history")]
+        T_Comments[("comments")]
+        T_Tokens[("refresh_tokens")]
+    end
+
+    Client -->|"HTTPS request"| Middleware
+    Middleware --> Auth
+    Auth --> HTTPBearer
+    HTTPBearer --> JWT
+    JWT --> CurrentUser
+
+    CurrentUser --> Routers
+    Middleware --> Routers
+
+    R_Auth --> S_Auth
+    R_Users --> S_User
+    R_Projects --> S_Project
+    R_Tasks --> S_Task
+    R_Comments --> S_Comment
+
+    S_Auth --> S_Perm
+    S_Project --> S_Perm
+    S_Task --> S_Perm
+    S_Comment --> S_Perm
+
+    S_Auth --> Repo_User
+    S_Auth --> Repo_Token
+    S_User --> Repo_User
+    S_Project --> Repo_Project
+    S_Project --> Repo_Member
+    S_Project --> Repo_User
+    S_Task --> Repo_Task
+    S_Task --> Repo_History
+    S_Task --> Repo_Member
+    S_Comment --> Repo_Comment
+    S_Perm --> Repo_Member
+    S_Perm --> Repo_Task
+    S_Perm --> Repo_Comment
+
+    Repo_User --> T_Users
+    Repo_Project --> T_Projects
+    Repo_Member --> T_Members
+    Repo_Task --> T_Tasks
+    Repo_History --> T_History
+    Repo_Comment --> T_Comments
+    Repo_Token --> T_Tokens

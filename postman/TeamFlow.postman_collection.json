@@ -1,0 +1,899 @@
+{
+  "info": {
+    "name": "TeamFlow API",
+    "description": "Complete Postman collection for the TeamFlow project-management REST API.\n\nWorkflow:\n1. Run **Register** (Auth folder) — tokens are saved automatically.\n2. Run **Create Project** — project_id is saved automatically.\n3. Add a second user, then **Add Member**.\n4. Create tasks, update them, verify history.\n5. Add and moderate comments.\n\nAll protected endpoints read the `access_token` collection variable set by the login/register scripts.",
+    "_postman_id": "teamflow-collection-v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url",      "value": "http://localhost:8000", "type": "string" },
+    { "key": "access_token",  "value": "",                      "type": "string" },
+    { "key": "refresh_token", "value": "",                      "type": "string" },
+    { "key": "project_id",    "value": "",                      "type": "string" },
+    { "key": "task_id",       "value": "",                      "type": "string" },
+    { "key": "comment_id",    "value": "",                      "type": "string" },
+    { "key": "member_user_id","value": "",                      "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "description": "Register, login, token refresh, and logout.",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/auth/register", "host": ["{{base_url}}"], "path": ["api","auth","register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice\",\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "description": "Create a new user account. Returns access_token and refresh_token.\n\n**Required fields:**\n- `username` (string, 1–100 chars)\n- `email` (valid email, unique)\n- `password` (string, min 8 chars)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Has access_token', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.property('access_token');",
+                  "    pm.expect(body).to.have.property('refresh_token');",
+                  "    pm.collectionVariables.set('access_token',  body.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register – duplicate email (expect 409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/auth/register", "host": ["{{base_url}}"], "path": ["api","auth","register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice2\",\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "description": "Registering with an already-used email must return 409 Conflict."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is EMAIL_EXISTS', () => {",
+                  "    pm.expect(pm.response.json().code).to.equal('EMAIL_EXISTS');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/auth/login", "host": ["{{base_url}}"], "path": ["api","auth","login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "description": "Authenticate with email and password. Saves returned tokens to collection variables."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Tokens saved', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.access_token).to.be.a('string');",
+                  "    pm.collectionVariables.set('access_token',  body.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login – wrong password (expect 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/auth/login", "host": ["{{base_url}}"], "path": ["api","auth","login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"wrongpassword\"\n}"
+            },
+            "description": "Wrong password must return 401 with code INVALID_CREDENTIALS."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Code is INVALID_CREDENTIALS', () => {",
+                  "    pm.expect(pm.response.json().code).to.equal('INVALID_CREDENTIALS');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Access Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/auth/refresh", "host": ["{{base_url}}"], "path": ["api","auth","refresh"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            },
+            "description": "Exchange a valid refresh token for a new access token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('New access_token saved', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.access_token).to.be.a('string');",
+                  "    pm.collectionVariables.set('access_token', body.access_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/auth/logout", "host": ["{{base_url}}"], "path": ["api","auth","logout"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            },
+            "description": "Revoke the refresh token. The token cannot be reused after this call."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "description": "Current user profile management. All requests use Bearer {{access_token}}.",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/users/me", "host": ["{{base_url}}"], "path": ["api","users","me"] },
+            "description": "Return the authenticated user's profile. `password_hash` is never included."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('No password_hash exposed', () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property('password_hash');",
+                  "});",
+                  "pm.test('Has id and email', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.be.a('string');",
+                  "    pm.expect(body.email).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/users/me", "host": ["{{base_url}}"], "path": ["api","users","me"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice-updated\"\n}"
+            },
+            "description": "Update username, email, or avatar_url. All fields are optional."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Username updated', () => {",
+                  "    pm.expect(pm.response.json().username).to.equal('alice-updated');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/users/me/password", "host": ["{{base_url}}"], "path": ["api","users","me","password"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"old_password\": \"password123\",\n  \"new_password\": \"newpassword456\"\n}"
+            },
+            "description": "Change password. `old_password` must match the current password."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No token – expect 403",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/users/me", "host": ["{{base_url}}"], "path": ["api","users","me"] },
+            "description": "Accessing a protected endpoint without a token returns 403 (HTTPBearer behaviour)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Account",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/users/me", "host": ["{{base_url}}"], "path": ["api","users","me"] },
+            "description": "Permanently delete the authenticated user's account."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Projects",
+      "description": "Project CRUD. The creator is automatically set as owner.",
+      "item": [
+        {
+          "name": "Create Project",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/projects", "host": ["{{base_url}}"], "path": ["api","projects"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"My First Project\",\n  \"description\": \"Building something great\"\n}"
+            },
+            "description": "Create a project. The authenticated user becomes the owner.\n\n**Required:** `name` (1–200 chars)\n**Optional:** `description`"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('project_id saved', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.be.a('string');",
+                  "    pm.collectionVariables.set('project_id', body.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List My Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/projects", "host": ["{{base_url}}"], "path": ["api","projects"] },
+            "description": "Return every project the authenticated user belongs to."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Project",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}"] },
+            "description": "Fetch details of a specific project. User must be a member."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has correct id', () => {",
+                  "    pm.expect(pm.response.json().id).to.equal(pm.collectionVariables.get('project_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Project",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Renamed Project\",\n  \"description\": \"Updated description\"\n}"
+            },
+            "description": "Update project name or description. Requires admin or owner role."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Project",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}"] },
+            "description": "Permanently delete a project. Owner only."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Project Members",
+      "description": "Invite users, change roles, and remove members.",
+      "item": [
+        {
+          "name": "Add Member",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}/members", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}","members"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"bob@example.com\",\n  \"role\": \"member\"\n}"
+            },
+            "description": "Add a registered user to the project by email.\n\n**role** must be one of: `owner`, `admin`, `member`\n\nRequires admin or owner role."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('member_user_id saved', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('member_user_id', body.user_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Members",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}/members", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}","members"] },
+            "description": "Return all members with their roles, usernames, and emails."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Member Role",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}/members/{{member_user_id}}", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}","members","{{member_user_id}}"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\"\n}"
+            },
+            "description": "Change a member's role. Owner only.\n\n**role** must be one of: `owner`, `admin`, `member`"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Role updated', () => {",
+                  "    pm.expect(pm.response.json().role).to.equal('admin');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove Member",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}/members/{{member_user_id}}", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}","members","{{member_user_id}}"] },
+            "description": "Remove a member from the project.\n\nOwners cannot be removed via this endpoint (returns 400 `CANNOT_REMOVE_OWNER`).\nRequires admin or owner role."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove Owner – expect 400",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}/members/{{member_user_id}}", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}","members","{{member_user_id}}"] },
+            "description": "Attempting to remove an owner must return 400 CANNOT_REMOVE_OWNER.\n\nSet member_user_id to the owner's user id before running this request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Code is CANNOT_REMOVE_OWNER', () => {",
+                  "    pm.expect(pm.response.json().code).to.equal('CANNOT_REMOVE_OWNER');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "description": "Task CRUD with filtering, sorting, and pagination.",
+      "item": [
+        {
+          "name": "Create Task",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/projects/{{project_id}}/tasks", "host": ["{{base_url}}"], "path": ["api","projects","{{project_id}}","tasks"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Implement login endpoint\",\n  \"description\": \"POST /api/auth/login with email and password\",\n  \"status\": \"todo\",\n  \"priority\": \"high\",\n  \"due_date\": \"2025-03-01\"\n}"
+            },
+            "description": "Create a task in the project. The creator is recorded automatically.\n\n**status:** `todo` | `in_progress` | `review` | `done`\n**priority:** `low` | `medium` | `high` | `critical`\n**due_date:** ISO 8601 date string (optional)\n**assignee_id:** UUID of a project member (optional)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('task_id saved', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.be.a('string');",
+                  "    pm.collectionVariables.set('task_id', body.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Tasks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/projects/{{project_id}}/tasks?page=1&limit=20&sort_by=created_at&order=desc",
+              "host": ["{{base_url}}"],
+              "path": ["api","projects","{{project_id}}","tasks"],
+              "query": [
+                { "key": "page",    "value": "1" },
+                { "key": "limit",   "value": "20" },
+                { "key": "sort_by", "value": "created_at" },
+                { "key": "order",   "value": "desc" },
+                { "key": "status",    "value": null, "disabled": true },
+                { "key": "priority",  "value": null, "disabled": true },
+                { "key": "search",    "value": null, "disabled": true },
+                { "key": "assignee_id","value": null, "disabled": true },
+                { "key": "due_date_from","value": null, "disabled": true },
+                { "key": "due_date_to",  "value": null, "disabled": true }
+              ]
+            },
+            "description": "List tasks with optional filtering and pagination.\n\n**Filters (all optional):**\n- `status`: todo | in_progress | review | done\n- `priority`: low | medium | high | critical\n- `assignee_id`: UUID\n- `search`: searches title and description\n- `due_date_from` / `due_date_to`: ISO 8601 date\n\n**Sorting:** `sort_by` ∈ {created_at, updated_at, due_date, priority, title}; `order` ∈ {asc, desc}\n\n**Pagination:** `page` ≥ 1; `limit` 1–100\n\nReturns `{ tasks, total, page, limit, pages }`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has pagination fields', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.property('tasks');",
+                  "    pm.expect(body).to.have.property('total');",
+                  "    pm.expect(body).to.have.property('pages');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Tasks – filter by status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/projects/{{project_id}}/tasks?status=todo",
+              "host": ["{{base_url}}"],
+              "path": ["api","projects","{{project_id}}","tasks"],
+              "query": [{ "key": "status", "value": "todo" }]
+            },
+            "description": "Filter tasks to only those with status=todo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All tasks have status todo', () => {",
+                  "    const tasks = pm.response.json().tasks;",
+                  "    tasks.forEach(t => pm.expect(t.status).to.equal('todo'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Tasks – search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/projects/{{project_id}}/tasks?search=login",
+              "host": ["{{base_url}}"],
+              "path": ["api","projects","{{project_id}}","tasks"],
+              "query": [{ "key": "search", "value": "login" }]
+            },
+            "description": "Case-insensitive search across title and description."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/tasks/{{task_id}}", "host": ["{{base_url}}"], "path": ["api","tasks","{{task_id}}"] },
+            "description": "Fetch a single task by ID. User must be a project member."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Correct task id', () => {",
+                  "    pm.expect(pm.response.json().id).to.equal(pm.collectionVariables.get('task_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Task",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/tasks/{{task_id}}", "host": ["{{base_url}}"], "path": ["api","tasks","{{task_id}}"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\",\n  \"priority\": \"critical\"\n}"
+            },
+            "description": "Update any combination of task fields. All fields are optional.\nEvery changed field is recorded in task history automatically.\n\nAll fields are optional. Only provided fields are updated."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status updated', () => {",
+                  "    pm.expect(pm.response.json().status).to.equal('in_progress');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/tasks/{{task_id}}", "host": ["{{base_url}}"], "path": ["api","tasks","{{task_id}}"] },
+            "description": "Permanently delete a task. Requires admin or owner role."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Task History",
+      "description": "Automatic audit trail of task field changes.",
+      "item": [
+        {
+          "name": "Get Task History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/tasks/{{task_id}}/history", "host": ["{{base_url}}"], "path": ["api","tasks","{{task_id}}","history"] },
+            "description": "Return all recorded changes to a task.\nEach entry includes field_name, old_value, new_value, user_id, and created_at.\nRequires project membership."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is array', () => pm.expect(pm.response.json()).to.be.an('array'));",
+                  "pm.test('Each entry has field_name', () => {",
+                  "    pm.response.json().forEach(h => pm.expect(h).to.have.property('field_name'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Comments",
+      "description": "Task comments. Users edit their own comments; owners and admins can moderate all comments.",
+      "item": [
+        {
+          "name": "Add Comment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/tasks/{{task_id}}/comments", "host": ["{{base_url}}"], "path": ["api","tasks","{{task_id}}","comments"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"This task needs more detail in the acceptance criteria.\"\n}"
+            },
+            "description": "Add a comment to a task. `content` must be at least 1 character.\nRequires project membership."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('comment_id saved', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.be.a('string');",
+                  "    pm.collectionVariables.set('comment_id', body.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Comments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/tasks/{{task_id}}/comments", "host": ["{{base_url}}"], "path": ["api","tasks","{{task_id}}","comments"] },
+            "description": "Return all comments for a task, ordered by creation time (oldest first).\nRequires project membership."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Comment",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/comments/{{comment_id}}", "host": ["{{base_url}}"], "path": ["api","comments","{{comment_id}}"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Updated: acceptance criteria added to the task description.\"\n}"
+            },
+            "description": "Edit a comment. Users can only edit their own comments.\nProject owners and admins can edit any comment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content updated', () => {",
+                  "    pm.expect(pm.response.json().content).to.include('Updated');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Comment",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/comments/{{comment_id}}", "host": ["{{base_url}}"], "path": ["api","comments","{{comment_id}}"] },
+            "description": "Delete a comment.\nUsers can delete their own comments.\nProject owners and admins can delete any comment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Non-member comment attempt – expect 403",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer SOME_OTHER_USER_TOKEN" }
+            ],
+            "url": { "raw": "{{base_url}}/api/tasks/{{task_id}}/comments", "host": ["{{base_url}}"], "path": ["api","tasks","{{task_id}}","comments"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Intruder comment\"\n}"
+            },
+            "description": "A user who is not a project member must receive 403.\nReplace `SOME_OTHER_USER_TOKEN` with a valid token for a user not in the project."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
